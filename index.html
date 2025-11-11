@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maršruta Plānotājs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* Removed max-height and overflow-y to allow the container to grow */
+        .table-container {
+            /* max-height: 500px; */ /* Removed */
+            /* overflow-y: auto; */  /* Removed */
+        }
+        .table-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .table-container::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        .table-container::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+        .table-container::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        .btn {
+             @apply font-bold py-2.5 px-4 text-sm rounded-lg shadow-md hover:shadow-lg transition-all duration-200 transform hover:-translate-y-0.5 disabled:bg-gray-400 disabled:cursor-not-allowed disabled:shadow-none disabled:transform-none flex items-center justify-center space-x-2;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 p-4 sm:p-6 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl sm:text-4xl font-bold text-gray-900">Maršruta Plānotājs <span class="text-lg align-middle font-medium text-gray-500">v1.7</span></h1>
+            <p class="text-md text-gray-600 mt-2">Ievadiet maršruta datus, lai automātiski aprēķinātu ierašanās laikus.</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Ievades panelis -->
+            <div class="bg-white p-6 rounded-2xl shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800">1. Iestatījumi un Dati</h2>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label for="startTime" class="block text-sm font-medium text-gray-700 mb-1">Sākuma laiks (izbraukšana no bāzes jau uzkrautam)</label>
+                        <div class="relative">
+                            <input type="text" id="startTime" value="03:00" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" pattern="\d{2}:\d{2}" title="Ievadiet laiku manuāli vai nospiediet pulksteņa ikonu">
+                            <button id="time-popup-btn" class="absolute inset-y-0 right-0 px-3 flex items-center text-gray-500 hover:text-indigo-600 focus:outline-none" aria-label="Izvēlēties laiku">
+                               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+                                    <path d="M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71V3.5z"/>
+                                    <path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="extraTime" class="block text-sm font-medium text-gray-700 mb-1">Apkalpošanas laiks (min)</label>
+                        <input type="number" id="extraTime" value="20" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label for="startPoint" class="block text-sm font-medium text-gray-700 mb-1">Sākt apkalpošanu no pieturas Nr.</label>
+                        <input type="number" id="startPoint" value="3" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label for="correctionTime" class="block text-sm font-medium text-gray-700 mb-1">Kopējā laika korekcija (min)</label>
+                        <input type="number" id="correctionTime" value="0" step="10" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" title="Pievienojiet vai noņemiet minūtes, lai pielāgotu gala rezultātu. Solis: 10 min.">
+                    </div>
+                </div>
+
+                <div class="mt-4 p-4 border border-gray-200 rounded-lg bg-gray-50">
+                    <h3 class="text-lg font-semibold mb-3 text-gray-700">Sākuma laika aprēķini</h3>
+                    <div class="space-y-3 text-base">
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-600">Izbraukšana no mājām (Kandava):</span>
+                            <span id="departureHomeTime" class="font-bold text-gray-900 text-lg"></span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-600">Ierašanās bāzē (Kuldīga):</span>
+                            <span id="arrivalBaseTime" class="font-bold text-gray-900 text-lg"></span>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-dashed">
+                        <div class="p-3 border border-dashed border-green-400 rounded-lg bg-green-50">
+                             <p class="text-base text-green-800 font-semibold">Alternatīvais scenārijs:</p>
+                             <p class="text-sm text-green-700">Ja iekraušanās notika iepriekšējā dienā.</p>
+                            <div class="flex justify-between mt-2 items-center">
+                                <span class="text-gray-600 text-base">Izbraukšana no Kandavas:</span>
+                                <span id="altDepartureTime" class="font-bold text-green-900 text-lg"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4">
+                    <label for="routeData" class="block text-sm font-medium text-gray-700 mb-1">Maršruta dati</label>
+                    <textarea id="routeData" rows="8" class="w-full p-3 border border-gray-300 rounded-lg bg-yellow-50 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder="Šeit iekopējiet maršruta datus, piemēram, no balticmaps.eu.&#10;Programma automātiski aprēķina laikus un ļauj veikt kopējo laika korekciju, proporcionāli sadalot to pa visu maršrutu."></textarea>
+                </div>
+
+                <div class="mt-4 flex space-x-2">
+                    <button id="calculateBtn" class="w-2/3 bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors duration-300">
+                        Aprēķināt
+                    </button>
+                    <button id="clearBtn" class="w-1/3 bg-gray-500 text-white font-bold py-3 px-4 rounded-lg hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400 transition-colors duration-300">
+                        Notīrīt
+                    </button>
+                </div>
+            </div>
+
+            <!-- Rezultātu panelis -->
+            <div class="bg-white p-6 rounded-2xl shadow-lg">
+                <div class="flex justify-between items-center mb-4 flex-wrap gap-2">
+                    <h2 class="text-2xl font-semibold text-gray-800">2. Rezultāts</h2>
+                    <div class="flex space-x-2 flex-wrap gap-2">
+                         <button id="copyBtn" class="btn bg-gray-200 text-gray-800 hover:bg-gray-300 focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500" disabled>
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M7 9a2 2 0 012-2h6a2 2 0 012 2v6a2 2 0 01-2 2H9a2 2 0 01-2-2V9z"></path><path d="M5 3a2 2 0 00-2 2v6a2 2 0 002 2V5h6a2 2 0 00-2-2H5z"></path></svg>
+                            <span>Kopēt</span>
+                        </button>
+                        <button id="downloadXlsxBtn" class="btn bg-green-600 text-white hover:bg-green-700 focus:ring-2 focus:ring-offset-2 focus:ring-green-500" disabled>
+                           <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+                            <span>Excel (.xlsx)</span>
+                        </button>
+                        <button id="downloadCsvBtn" class="btn bg-gray-600 text-white hover:bg-gray-700 focus:ring-2 focus:ring-offset-2 focus:ring-gray-500" disabled>
+                             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+                            <span>CSV</span>
+                        </button>
+                    </div>
+                </div>
+                 <div id="notification" class="text-center text-green-600 font-medium mb-2 h-5"></div>
+                <div id="resultContainer" class="table-container border border-gray-200 rounded-lg">
+                    <table class="w-full text-sm text-left text-gray-500">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-100 sticky top-0">
+                            <tr>
+                                <th scope="col" class="px-4 py-3 w-16">Nr.</th>
+                                <th scope="col" class="px-4 py-3 w-32">Laiks</th>
+                                <th scope="col" class="px-4 py-3">Adrese</th>
+                            </tr>
+                        </thead>
+                        <tbody id="resultBody">
+                            <tr>
+                                <td colspan="3" class="px-4 py-6 text-center text-gray-400">Šeit tiks attēlots aprēķinātais maršruts...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Time Selection Modal -->
+    <div id="time-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+        <div id="time-modal-content" class="bg-white rounded-2xl shadow-xl p-6 w-full max-w-xs sm:max-w-sm">
+            <h3 class="text-xl font-semibold mb-4 text-center text-gray-800">Izvēlieties sākuma laiku</h3>
+            <div id="time-options-grid" class="grid grid-cols-4 gap-2">
+                <!-- Time buttons will be generated by JS -->
+            </div>
+        </div>
+    </div>
+
+    <footer class="text-center mt-8 text-sm text-gray-500">
+        <p>Versija 1.7 (2025-09-15)</p>
+        <p class="mt-1">Pēdējie uzlabojumi: Versijas numurs pievienots galvenajam virsrakstam.</p>
+    </footer>
+
+
+    <script>
+        const calculateBtn = document.getElementById('calculateBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const copyBtn = document.getElementById('copyBtn');
+        const downloadXlsxBtn = document.getElementById('downloadXlsxBtn');
+        const downloadCsvBtn = document.getElementById('downloadCsvBtn');
+        const resultBody = document.getElementById('resultBody');
+        const notification = document.getElementById('notification');
+        const routeDataTextarea = document.getElementById('routeData');
+        const correctionTimeInput = document.getElementById('correctionTime');
+        const startTimeInput = document.getElementById('startTime');
+
+        const departureHomeTimeEl = document.getElementById('departureHomeTime');
+        const arrivalBaseTimeEl = document.getElementById('arrivalBaseTime');
+        const altDepartureTimeEl = document.getElementById('altDepartureTime');
+        
+        const timeModal = document.getElementById('time-modal');
+        const timeModalContent = document.getElementById('time-modal-content');
+        const timePopupBtn = document.getElementById('time-popup-btn');
+        const timeOptionsGrid = document.getElementById('time-options-grid');
+
+
+        const defaultResultRow = `<tr><td colspan="3" class="px-4 py-6 text-center text-gray-400">Šeit tiks attēlots aprēķinātais maršruts...</td></tr>`;
+        
+        let calculatedData = [];
+
+        function getFormattedDate() {
+            const today = new Date();
+            return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        }
+
+        function formatTime(date) {
+            const hours = String(date.getHours()).padStart(2, '0');
+            const minutes = String(date.getMinutes()).padStart(2, '0');
+            return `${hours}:${minutes}`;
+        }
+
+        function updatePreliminaryTimes() {
+            const startTimeValue = startTimeInput.value;
+            if (!startTimeValue || !/^\d{2}:\d{2}$/.test(startTimeValue)) return;
+
+            const [startHour, startMinute] = startTimeValue.split(':').map(Number);
+            
+            const startTime = new Date();
+            startTime.setHours(startHour, startMinute, 0, 0);
+
+            const arrivalBaseTime = new Date(startTime.getTime());
+            arrivalBaseTime.setMinutes(arrivalBaseTime.getMinutes() - 30);
+
+            const departureHomeTime = new Date(arrivalBaseTime.getTime());
+            departureHomeTime.setMinutes(departureHomeTime.getMinutes() - 45);
+            
+            const altDepartureTime = new Date(startTime.getTime());
+            altDepartureTime.setMinutes(altDepartureTime.getMinutes() + 45);
+
+            departureHomeTimeEl.textContent = formatTime(departureHomeTime);
+            arrivalBaseTimeEl.textContent = formatTime(arrivalBaseTime);
+            altDepartureTimeEl.textContent = formatTime(altDepartureTime);
+        }
+
+        function isTime(line) {
+            return line && /(\d+)\s*h|(\d+)\s*min/.test(line.trim());
+        }
+
+        function parseTime(timeString) {
+            let totalMinutes = 0;
+            if (!timeString) return 0;
+            const hourMatch = timeString.match(/(\d+)\s*h/);
+            const minMatch = timeString.match(/(\d+)\s*min/);
+            
+            if (hourMatch) totalMinutes += parseInt(hourMatch[1], 10) * 60;
+            if (minMatch) totalMinutes += parseInt(minMatch[1], 10);
+            
+            return totalMinutes;
+        }
+
+        function cleanAddress(address) {
+            if (!address) return "Nezināma adrese";
+            return address.replace(/, LV-\d+/g, '').trim();
+        }
+        
+        calculateBtn.addEventListener('click', () => {
+            const routeDataRaw = routeDataTextarea.value;
+            const startTime = document.getElementById('startTime').value;
+            const extraTime = parseInt(document.getElementById('extraTime').value, 10) || 0;
+            const startPoint = parseInt(document.getElementById('startPoint').value, 10) || 1;
+            const correctionTime = parseInt(correctionTimeInput.value, 10) || 0;
+            
+            if (!routeDataRaw || !startTime) {
+                notification.textContent = 'Lūdzu, ievadiet maršruta datus!';
+                setTimeout(() => notification.textContent = '', 3000);
+                return;
+            }
+            
+            const lines = routeDataRaw.split('\n').filter(line => line.trim() !== '' && !/^\d+\.$/.test(line.trim()));
+            const points = []; 
+
+            if (lines.length > 0) {
+                const isTimeFirst = isTime(lines[0]);
+
+                if (isTimeFirst) { 
+                    for (let i = 0; i < lines.length; i += 2) {
+                        const time = lines[i];
+                        const address = lines[i+1];
+                        if (address) {
+                            points.push({ address: cleanAddress(address), travelMinutesToHere: parseTime(time) });
+                        }
+                    }
+                } else { 
+                    points.push({ address: cleanAddress(lines[0]), travelMinutesToHere: 0 });
+                    for (let i = 1; i < lines.length; i += 2) {
+                        const time = lines[i];
+                        const address = lines[i+1];
+                        if (address) {
+                            points.push({ address: cleanAddress(address), travelMinutesToHere: parseTime(time) });
+                        }
+                    }
+                }
+            }
+
+            if (points.length === 0) {
+                 notification.textContent = 'Neizdevās nolasīt datus. Pārbaudiet formātu.';
+                setTimeout(() => notification.textContent = '', 3000);
+                return;
+            };
+            
+            let totalUncorrectedDuration = 0;
+            points.forEach((point, i) => {
+                totalUncorrectedDuration += point.travelMinutesToHere;
+                if ((i + 1) >= startPoint) {
+                    totalUncorrectedDuration += extraTime;
+                }
+            });
+
+            const totalCorrectedDuration = totalUncorrectedDuration + correctionTime;
+            const correctionFactor = totalUncorrectedDuration > 0 ? totalCorrectedDuration / totalUncorrectedDuration : 1;
+
+            const [startHour, startMinute] = startTime.split(':');
+            const baseTime = new Date();
+            baseTime.setHours(startHour, startMinute, 0, 0);
+
+            let accumulatedMinutes = 0;
+            calculatedData = [];
+
+            for (let i = 0; i < points.length; i++) {
+                accumulatedMinutes += points[i].travelMinutesToHere * correctionFactor;
+                
+                if ((i + 1) >= startPoint) {
+                    accumulatedMinutes += extraTime * correctionFactor;
+                }
+                
+                let pointTime = new Date(baseTime.getTime());
+                pointTime.setMinutes(baseTime.getMinutes() + Math.round(accumulatedMinutes));
+
+                calculatedData.push({
+                    nr: i + 1,
+                    time: formatTime(pointTime),
+                    address: points[i].address
+                });
+            }
+            
+            resultBody.innerHTML = '';
+            calculatedData.forEach(item => {
+                const row = document.createElement('tr');
+                row.className = 'bg-white border-b hover:bg-gray-50';
+                row.innerHTML = `
+                    <td class="px-4 py-3 font-medium text-gray-900">${item.nr}</td>
+                    <td class="px-4 py-3 font-semibold text-indigo-600">${item.time}</td>
+                    <td class="px-4 py-3">${item.address}</td>
+                `;
+                resultBody.appendChild(row);
+            });
+
+            [copyBtn, downloadXlsxBtn, downloadCsvBtn].forEach(btn => btn.disabled = false);
+            notification.textContent = '';
+        });
+        
+        clearBtn.addEventListener('click', () => {
+            routeDataTextarea.value = '';
+            correctionTimeInput.value = '0';
+            resultBody.innerHTML = defaultResultRow;
+            calculatedData = [];
+            [copyBtn, downloadXlsxBtn, downloadCsvBtn].forEach(btn => btn.disabled = true);
+            notification.textContent = 'Ievades lauki notīrīti.';
+            setTimeout(() => notification.textContent = '', 2000);
+        });
+
+        copyBtn.addEventListener('click', () => {
+            if (calculatedData.length === 0) return;
+            const header = "Nr.\tLaiks\tAdrese\n";
+            const tsvContent = header + calculatedData.map(item => `${item.nr}\t${item.time}\t${item.address}`).join('\n');
+            const textarea = document.createElement('textarea');
+            textarea.value = tsvContent;
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                notification.textContent = 'Veiksmīgi nokopēts!';
+                setTimeout(() => notification.textContent = '', 2000);
+            } catch (err) {
+                notification.textContent = 'Kopēšana neizdevās.';
+                console.error('Copy failed', err);
+            }
+            document.body.removeChild(textarea);
+        });
+
+        downloadXlsxBtn.addEventListener('click', () => {
+            if (calculatedData.length === 0) return;
+
+            const header = ["Nr.", "Laiks", "Adrese"];
+            const data = calculatedData.map(item => [item.nr, item.time, item.address]);
+            const worksheetData = [header, ...data];
+
+            const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Maršruts");
+
+            XLSX.writeFile(workbook, `marsruts-${getFormattedDate()}.xlsx`);
+        });
+
+        downloadCsvBtn.addEventListener('click', () => {
+            if (calculatedData.length === 0) return;
+
+            const header = '"Nr.","Laiks","Adrese"\n';
+            const csvContent = header + calculatedData.map(item => `"${item.nr}","${item.time}","${item.address}"`).join('\n');
+            
+            const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `marsruts-${getFormattedDate()}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+        
+        // --- JAUNĀ LAIKA IZVĒLES LOGA FUNKCIONALITĀTE ---
+
+        function generateTimeButtons() {
+            timeOptionsGrid.innerHTML = '';
+            let h = 2;
+            let m = 30;
+
+            while (h < 9 || (h === 9 && m === 0)) {
+                const hour = String(h).padStart(2, '0');
+                const minute = String(m).padStart(2, '0');
+                const timeString = `${hour}:${minute}`;
+                
+                const button = document.createElement('button');
+                button.textContent = timeString;
+                button.dataset.time = timeString;
+                button.className = 'p-2 border rounded-lg text-center hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500';
+                timeOptionsGrid.appendChild(button);
+
+                m += 15;
+                if (m >= 60) {
+                    m = 0;
+                    h++;
+                }
+            }
+        }
+        
+        // Atver logu
+        timePopupBtn.addEventListener('click', () => {
+            timeModal.classList.remove('hidden');
+        });
+
+        // Aizver logu, nospiežot uz fona
+        timeModal.addEventListener('click', (e) => {
+            if (e.target === timeModal) {
+                timeModal.classList.add('hidden');
+            }
+        });
+
+        // Apstrādā laika izvēli
+        timeOptionsGrid.addEventListener('click', (e) => {
+            if (e.target.dataset.time) {
+                startTimeInput.value = e.target.dataset.time;
+                startTimeInput.dispatchEvent(new Event('input', { bubbles: true }));
+                timeModal.classList.add('hidden');
+            }
+        });
+        
+        // Saglabā laiku, mainot to manuāli
+        startTimeInput.addEventListener('input', () => {
+            if (/^\d{2}:\d{2}$/.test(startTimeInput.value)) {
+                 localStorage.setItem('defaultStartTime', startTimeInput.value);
+                 updatePreliminaryTimes();
+            }
+        });
+
+        // Lapas ielādes brīdī ielādē saglabāto laiku
+        document.addEventListener('DOMContentLoaded', () => {
+            const savedTime = localStorage.getItem('defaultStartTime');
+            startTimeInput.value = savedTime || '03:00';
+            updatePreliminaryTimes();
+            generateTimeButtons(); // Ģenerē pogas pēc lapas ielādes
+        });
+
+
+    </script>
+</body>
+</html>
